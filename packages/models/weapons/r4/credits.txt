@@ -1,0 +1,1 @@
+R4 variant: original geometry, HUD icon and synthesised audio. Hand mesh, animation setup and material atlas from AssaultCube by Markus Bekel (makkE). CC BY-NC-SA 2.5. See ../license.txt.
