@@ -6,7 +6,15 @@ An unofficial Android port of [AssaultCube](https://github.com/assaultcube/AC), 
 
 Requires Android 7.0 or later, a 64-bit ARM Android system (`arm64-v8a`) and OpenGL ES 2.0. The APK is signed with an Android debug certificate.
 
-![Touch controls and weapon wheel in AssaultCube Mobile](docs/mobile-controls.png)
+## Screenshots
+
+| Touch controls and weapon wheel | R4 gameplay |
+| --- | --- |
+| [![Weapon wheel open over the touch controls](docs/mobile-controls.png)](docs/mobile-controls.png) | [![First-person view with the R4 rifle](docs/mobile-r4-v10.png)](docs/mobile-r4-v10.png) |
+| **Bot map selection** | **Weapon selection** |
+| [![Map list with a preview of ac_africa](docs/mobile-maps.png)](docs/mobile-maps.png) | [![Weapons menu with the R4 selected](docs/mobile-weapons-v10.png)](docs/mobile-weapons-v10.png) |
+
+Select a screenshot to view it full size. These development builds show earlier versions of some menus.
 
 ## Install and play
 
