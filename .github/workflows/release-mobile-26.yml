@@ -1,0 +1,102 @@
+name: Build and publish AssaultCube Mobile 26
+on:
+  push:
+    branches: [release/mobile-26]
+permissions:
+  contents: write
+concurrency:
+  group: release-mobile-26
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up the Android tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = $env:ANDROID_HOME
+          $env:JAVA_HOME = $env:JAVA_HOME_17_X64
+          "JAVA_HOME=$env:JAVA_HOME" >> $env:GITHUB_ENV
+          "$env:JAVA_HOME\bin" >> $env:GITHUB_PATH
+          & "$sdk\cmdline-tools\latest\bin\sdkmanager.bat" --sdk_root="$sdk" "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;28.2.13676358"
+          if ($LASTEXITCODE) { throw "Android SDK installation failed" }
+          $local = "$env:LOCALAPPDATA\Android\Sdk"
+          if (!(Test-Path $local)) {
+            New-Item -ItemType Directory -Force (Split-Path $local) | Out-Null
+            New-Item -ItemType Junction -Path $local -Target $sdk | Out-Null
+          }
+      - name: Build the ARM64 client and package game data
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\native.ps1
+          if ($LASTEXITCODE) { throw "Native build failed" }
+          python package.py --prepare
+          if ($LASTEXITCODE) { throw "Packaging game data failed" }
+      - name: Sign and verify the APK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $key = "$HOME\.android\debug.keystore"
+          if (!(Test-Path $key)) {
+            New-Item -ItemType Directory -Force (Split-Path $key) | Out-Null
+            keytool -genkeypair -keystore $key -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+            if ($LASTEXITCODE) { throw "Debug signing setup failed" }
+          }
+          python package.py
+          if ($LASTEXITCODE) { throw "APK signing or verification failed" }
+          $apk = "AssaultCube-Mobile-v26-loadout.apk"
+          Move-Item AssaultCube-Mobile.apk $apk
+          $tools = "$env:LOCALAPPDATA\Android\Sdk\build-tools\35.0.0"
+          & "$tools\apksigner.bat" verify --print-certs $apk
+          if ($LASTEXITCODE) { throw "Invalid APK signature" }
+          $info = & "$tools\aapt.exe" dump badging $apk
+          if ($LASTEXITCODE -or $info[0] -notmatch "name='org.assaultcube.mobile.local' versionCode='26' versionName='1.3.0.2-mobile.26'") { throw "Unexpected APK version" }
+          @'
+          from io import BytesIO
+          from pathlib import Path
+          from zipfile import ZipFile
+          with ZipFile("AssaultCube-Mobile-v26-loadout.apk") as apk:
+              for lib in ("SDL2", "SDL2_image", "main", "openal", "c++_shared", "GL"):
+                  assert apk.getinfo("lib/arm64-v8a/lib" + lib + ".so").file_size > 0
+              assert apk.getinfo("classes.dex").file_size > 0
+              with ZipFile(BytesIO(apk.read("assets/game.zip"))) as data:
+                  assert data.testzip() is None
+                  assert sum(p.startswith("packages/maps/official/") and p.endswith(".cgz") for p in data.namelist()) == 44
+                  for weapon in ("pistol", "ppk", "m1911", "deagle", "knife", "tanto", "bowie", "kukri"):
+                      for part in ("menu/tris_high.md3", "tris_high.md3", "skin_weapon.jpg", "md3.cfg"):
+                          path = f"packages/models/weapons/{weapon}/{part}"
+                          assert data.read(path) == Path(path).read_bytes(), path
+                  for weapon in ("tanto", "bowie", "kukri", "ppk", "m1911", "deagle"):
+                      path = f"packages/audio/weapon/{weapon}.ogg"
+                      assert data.read(path) == Path(path).read_bytes(), path
+          '@ | python -
+          if ($LASTEXITCODE) { throw "APK game data check failed" }
+      - name: Publish the verified APK on GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $apk = "AssaultCube-Mobile-v26-loadout.apk"
+          $hash = (Get-FileHash -Algorithm SHA256 $apk).Hash.ToLowerInvariant()
+          @"
+          AssaultCube Mobile for ARM64 Android 7.0 or newer with OpenGL ES 2.0. All 44 maps are included.
+
+          - Updated pistols, opaque selector previews and distinct firing sounds.
+          - Revised knife grips, swing sounds and a larger kukri.
+          - Reduced repeated work in world rendering, bot visibility checks, audio and touch controls.
+
+          **Installation** — Version 1.3.0.2-mobile.26 (26) uses a new Android debug certificate. Android cannot update an installation signed with a different key. Back up any local data you want to keep before removing an older installation. Uninstalling erases its app data.
+
+          **SHA-256**
+
+              $hash
+          "@ | Set-Content -Encoding utf8 notes.md
+          gh release create v26-loadout $apk --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title "AssaultCube Mobile v26 Loadout" --notes-file notes.md
+          if ($LASTEXITCODE) { throw "GitHub release failed" }
