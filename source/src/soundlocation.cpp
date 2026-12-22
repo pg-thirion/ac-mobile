@@ -24,8 +24,7 @@ location::location(int sound, const worldobjreference &r, int priority) : cfg(NU
     // get sound config
     cfg = &sounds[sound];
     cfg->onattach();
-    const float dist = camera1->o.dist(r.currentposition());
-    if((r.type==worldobjreference::WR_ENTITY && cfg->maxuses >= 0 && cfg->uses >= cfg->maxuses) || cfg->muted || (cfg->audibleradius && dist>cfg->audibleradius)) // check max-use limits and audible radius
+    if((r.type==worldobjreference::WR_ENTITY && cfg->maxuses >= 0 && cfg->uses >= cfg->maxuses) || cfg->muted || (cfg->audibleradius && camera1->o.dist(r.currentposition()) > cfg->audibleradius)) // check max-use limits and audible radius
     {
         stale = true;
         return;
@@ -128,10 +127,10 @@ void location::updatepos()
         {
             entityreference &eref = *(entityreference *)ref;
             const float vol = eref.ent->attr4<=0.0f ? 1.0f : eref.ent->attr4/255.0f;
-            float dist = camera1->o.dist(pos);
 
             if(ref->nodistance())
             {
+                const float dist = camera1->o.dist(pos);
                 // own distance model for entities/mapsounds: linear & clamping
 
                 const float innerradius = float(eref.ent->attr3); // full gain area / size property
@@ -264,16 +263,18 @@ void locvector::updatelocations()
         lastcamera = camera1;
     }
 
-    // update all locations
+    // Compact in order once, even when many effects expire together.
+    int live = 0;
     loopv(*this)
     {
         location *l = buf[i];
         if(!l) continue;
-
         l->update();
-        if(l->stale) delete_(i--);
-        else if(camchanged) l->evaluateworldobjref(); // cam changed, evaluate world reference again
+        if(l->stale) { delete l; continue; }
+        if(camchanged) l->evaluateworldobjref();
+        buf[live++] = l;
     }
+    setsize(live);
 }
 
 // force pitch across all locations

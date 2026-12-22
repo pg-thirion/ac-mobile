@@ -127,6 +127,10 @@ public:
 
 class source
 {
+    vec lastPosition;
+    float lastGain;
+    bool hasPosition = false, hasGain = false;
+
 public:
     ALuint id;
 
@@ -400,6 +404,10 @@ class audiomanager
     bufferhashtable bufferpool;
     oggstream *gamemusic;
 
+    struct Footstep { physent *actor; location *loc; int slot; };
+    vector<Footstep> activeSteps;
+    void updateplayerfootsteps(class playerent *p);
+
 public:
 
     locvector locations;
@@ -447,7 +455,6 @@ public:
     void detachsounds(class playerent *owner);
 
     // update
-    void updateplayerfootsteps(class playerent *p);
     location *updateloopsound(int sound, bool active, float vol = 1.0f);
     void updateaudio();
 

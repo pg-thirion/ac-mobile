@@ -559,7 +559,7 @@ static void androidDrawTouch()
     glMatrixMode(GL_MODELVIEW); glPushMatrix(); glLoadIdentity();
     // The moving stick, hit marker and wheel follow the cached button vertices.
     static TouchButton previous[buttonCount];
-    static int width = 0, opacity = 0, activeMask = -1, fixedCount = 0;
+    static int width = 0, opacity = 0, activeMask = -1, fixedCount = 0, stickEnd = 0;
     static const TouchButton *layout = NULL;
     int pressed = 0;
     loopi(n) for(auto &p : touches) if(p.key == buttons[i].key) pressed |= 1<<i;
@@ -570,13 +570,13 @@ static void androidDrawTouch()
         touchMesh.setsize(0);
         loopi(n) drawTouchButton(buttons[i], editingHud ? i==hudSelected : (pressed & (1<<i))!=0, buttons==menuButtons);
         fixedCount = touchMesh.length();
+        stickEnd = 0;
         width = VIRTW;
         opacity = alpha;
         activeMask = pressed;
         layout = buttons;
         memcpy(previous, buttons, n*sizeof(TouchButton));
     }
-    touchMesh.setsize(fixedCount);
     if(buttons == playButtons)
     {
         const TouchButton &stick=playButtons[stickIndex];
@@ -586,14 +586,28 @@ static void androidDrawTouch()
             x = clamp(p.x,r,VIRTW-r);
             y = clamp(p.y,r,VIRTH-r);
         }
-        if(runLocked || (editingHud && hudSelected==stickIndex)) touchColour(154,154,154,210);
-        else touchColour(7,7,7,84);
-        touchRing(x,y,r,r);
-        touchColour(255,255,255,112); touchRing(x,y,r,5);
-        touchColour(255,255,255,76); touchRing(x,y,r*0.596f,4);
-        touchColour(255,255,255,148); touchRing(x+stickX,y+stickY,r*0.387f,r*0.387f);
-        touchColour(255,255,255,236); touchRing(x+stickX,y+stickY,r*0.387f,6);
+        static int lastX, lastY, lastR, lastStickX, lastStickY;
+        static bool lastLocked;
+        const bool locked = runLocked || (editingHud && hudSelected==stickIndex);
+        if(!stickEnd || x!=lastX || y!=lastY || r!=lastR ||
+           stickX!=lastStickX || stickY!=lastStickY || locked!=lastLocked)
+        {
+            touchMesh.setsize(fixedCount);
+            if(locked) touchColour(154,154,154,210);
+            else touchColour(7,7,7,84);
+            touchRing(x,y,r,r);
+            touchColour(255,255,255,112); touchRing(x,y,r,5);
+            touchColour(255,255,255,76); touchRing(x,y,r*0.596f,4);
+            touchColour(255,255,255,148); touchRing(x+stickX,y+stickY,r*0.387f,r*0.387f);
+            touchColour(255,255,255,236); touchRing(x+stickX,y+stickY,r*0.387f,6);
+            stickEnd = touchMesh.length();
+            lastX = x; lastY = y; lastR = r;
+            lastStickX = stickX; lastStickY = stickY;
+            lastLocked = locked;
+        }
     }
+    // Drop only the previous frame's hit marker and weapon wheel.
+    touchMesh.setsize(stickEnd ? stickEnd : fixedCount);
     extern int lasthit;
     if(mobilehitmarker && lasthit && lastmillis-lasthit>=0 && lastmillis-lasthit<180 && buttons==playButtons && !editingHud)
     {

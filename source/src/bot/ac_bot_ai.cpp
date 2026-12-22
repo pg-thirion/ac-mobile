@@ -158,9 +158,7 @@ entity *CACBot::SearchForEnts(bool bUseWPs, float flRange, float flMaxHeight)
     {
         sScore = 0;
         entity &e = ents[i];
-        vec o(e.x, e.y, S(e.x, e.y)->floor+player1->eyeheight);
-
-        if (!ents[i].spawned) continue;
+        if (!e.spawned) continue;
         if (OUTBORD(e.x, e.y)) continue;
 
         bool bInteresting = false;
@@ -217,6 +215,7 @@ entity *CACBot::SearchForEnts(bool bUseWPs, float flRange, float flMaxHeight)
             sScore += ((100 - short(percent))/2);
         }
 
+        vec o(e.x, e.y, S(e.x, e.y)->floor+player1->eyeheight);
         flDist = GetDistance(o);
 
         if (flDist > flRange) continue;

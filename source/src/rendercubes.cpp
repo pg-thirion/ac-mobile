@@ -101,34 +101,35 @@ static void drawbatch(stripbatch &sb, int numverts)
     {
         static vector<ushort> indices;
         indices.setsize(0);
-        auto triangle = [](int a, int b, int c)
-        {
-            indices.add(a);
-            indices.add(b);
-            indices.add(c);
-        };
+        // Reserve once per run instead of checking capacity on every index.
         loopv(sb.tris.first)
         {
             int start = sb.tris.first[i], count = sb.tris.count[i];
-            loopj(count) indices.add(start+j);
+            ushort *out = indices.pad(count);
+            loopj(count) out[j] = start+j;
         }
         loopv(sb.tristrips.first)
         {
             int start = sb.tristrips.first[i], count = sb.tristrips.count[i];
+            if(count < 3) continue;
+            ushort *out = indices.pad(3*(count-2));
             for(int j = 2; j < count; ++j)
             {
                 int v = start+j;
-                if(j&1) triangle(v-1, v-2, v);
-                else triangle(v-2, v-1, v);
+                *out++ = v-2+(j&1);
+                *out++ = v-1-(j&1);
+                *out++ = v;
             }
         }
         loopv(sb.quads.first)
         {
-            int start = sb.quads.first[i], end = start+sb.quads.count[i];
-            for(int v = start; v+3 < end; v += 4)
+            int start = sb.quads.first[i], quads = sb.quads.count[i]/4;
+            ushort *out = indices.pad(6*quads);
+            loopj(quads)
             {
-                triangle(v, v+1, v+2);
-                triangle(v, v+2, v+3);
+                int v = start+4*j;
+                *out++ = v; *out++ = v+1; *out++ = v+2;
+                *out++ = v; *out++ = v+2; *out++ = v+3;
             }
         }
         if(indices.length()) glDrawElements(GL_TRIANGLES, indices.length(), GL_UNSIGNED_SHORT, indices.getbuf());

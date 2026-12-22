@@ -18,6 +18,7 @@ _mapconfigdata mapconfigdata;
 
 void remip(const block &b, int level)
 {
+    if(!level) invalidateraytable();
     if(level>=SMALLEST_FACTOR) return;
     int lighterr = lighterror*3;
     sqr *w = wmip[level];
@@ -655,6 +656,7 @@ sqr *wmip[LARGEST_FACTOR*2];
 
 void setupworld(int factor)
 {
+    invalidateraytable();
     ssize = 1<<(sfactor = factor);
     cubicsize = ssize*ssize;
     mipsize = cubicsize*134/100;

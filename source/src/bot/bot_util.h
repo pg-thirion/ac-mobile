@@ -1,6 +1,13 @@
 #ifndef BOT_UTIL_H
 #define BOT_UTIL_H
 
+// Share the solid model list only while updating bots for this tick.
+struct BotTraceBatch
+{
+    BotTraceBatch();
+    ~BotTraceBatch();
+};
+
 // Structure for storing traceresults
 struct traceresult_s
 {

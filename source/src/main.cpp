@@ -1624,7 +1624,7 @@ int main(int argc, char **argv)
 
         audiomgr.updateaudio();
 
-        computeraytable(camera1->o.x, camera1->o.y, dynfov());
+        if(!minimized) computeraytable(camera1->o.x, camera1->o.y, dynfov());
         if(frames>3 && !minimized)
         {
             gl_drawframe(screenw, screenh, fps<lowfps ? fps/lowfps : (fps>highfps ? fps/highfps : 1.0f), fps, elapsed);

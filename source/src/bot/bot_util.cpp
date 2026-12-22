@@ -166,9 +166,43 @@ float WrapYZAngle(float angle)
      return angle;
 }
 
+namespace
+{
+    struct TraceModel
+    {
+        int index, x, y, radius;
+    };
+
+    vector<TraceModel> traceModels;
+    bool batchingTraces = false, traceModelsReady = false;
+
+    void collectTraceModels()
+    {
+        traceModels.setsize(0);
+        loopv(ents)
+        {
+            const entity &e = ents[i];
+            if(e.type != MAPMODEL) continue;
+            const mapmodelinfo *mmi = getmminfo(e.attr2);
+            if(mmi && mmi->h) traceModels.add(TraceModel{i, e.x, e.y, mmi->rad});
+        }
+        traceModelsReady = true;
+    }
+}
+
+BotTraceBatch::BotTraceBatch()
+{
+    batchingTraces = !editmode;
+    traceModelsReady = false;
+}
+
+BotTraceBatch::~BotTraceBatch()
+{
+    batchingTraces = false;
+}
+
 // Sees how far it can come from 'from' to 'to' and puts the end vector in 'end'
 // (1337 description :-)
-// UNDONE: Optimize this as much as possible
 void TraceLine(vec from, vec to, dynent *pTracer, bool CheckPlayers, traceresult_s *tr,
                bool SkipTags)
 {
@@ -186,15 +220,23 @@ void TraceLine(vec from, vec to, dynent *pTracer, bool CheckPlayers, traceresult
      // Reject models outside the segment bounds before looking up floor heights or tracing.
      const float minx = min(from.x, to.x), maxx = max(from.x, to.x);
      const float miny = min(from.y, to.y), maxy = max(from.y, to.y);
-     loopv(ents)
+     // Keep entity order for nearest-hit ties. Outside Think, use live entities.
+     if(batchingTraces && !traceModelsReady) collectTraceModels();
+     const int count = batchingTraces ? traceModels.length() : ents.length();
+     loopi(count)
      {
-          entity &e = ents[i];
-          if(e.type!=MAPMODEL) continue; // Only check map models for now
-
+          if(batchingTraces)
+          {
+               const TraceModel &m = traceModels[i];
+               if(m.x < minx - m.radius || m.x > maxx + m.radius ||
+                  m.y < miny - m.radius || m.y > maxy + m.radius) continue;
+          }
+          entity &e = ents[batchingTraces ? traceModels[i].index : i];
+          if(e.type != MAPMODEL) continue;
           mapmodelinfo *mmi = getmminfo(e.attr2);
           if(!mmi || !mmi->h) continue;
-          if(e.x < minx - mmi->rad || e.x > maxx + mmi->rad ||
-             e.y < miny - mmi->rad || e.y > maxy + mmi->rad) continue;
+          if(!batchingTraces && (e.x < minx - mmi->rad || e.x > maxx + mmi->rad ||
+                                 e.y < miny - mmi->rad || e.y > maxy + mmi->rad)) continue;
 
           float lo = (float)(S(e.x, e.y)->floor + mmi->zoff + e.attr3);
           float hi = lo + mmi->h;

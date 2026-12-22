@@ -772,14 +772,14 @@ void endmodelbatches(bool flush)
 }
 
 VARP(popdeadplayers, 0, 0, 1);
-void rendermodel(const char *mdl, int anim, int tex, float rad, const vec &o, float roll, float yaw, float pitch, float speed, int basetime, playerent *d, modelattach *a, float scale)
+void rendermodel(const char *mdl, int anim, int tex, float rad, const vec &o, float roll, float yaw, float pitch, float speed, int basetime, playerent *d, modelattach *a, float scale, int mapmodelindex)
 {
     if(popdeadplayers && d && a)
     {
         int acv = anim&ANIM_INDEX;
         if( acv == ANIM_DECAY || acv == ANIM_LYING_DEAD || acv == ANIM_CROUCH_DEATH || acv == ANIM_DEATH ) return;
     }
-    model *m = loadmodel(mdl);
+    model *m = loadmodel(mdl, mapmodelindex);
     if(!m || (stenciling && (m->shadowdist <= 0 || anim&ANIM_TRANSLUCENT))) return;
 
     if(rad >= 0)

@@ -37,6 +37,7 @@ void source::unlock()
 
 void source::reset()
 {
+    hasPosition = hasGain = false;
     ASSERT(alIsSource(id));
     owner = NULL;
     locked = false;
@@ -78,6 +79,7 @@ void source::onreassign()
 
 bool source::generate()
 {
+    hasPosition = hasGain = false;
     alclearerr();
     alGenSources(1, &id);
 
@@ -132,9 +134,13 @@ bool source::unqueueallbuffers()
 
 bool source::gain(float g)
 {
+    if(hasGain && lastGain == g) return true;
     alclearerr();
     alSourcef(id, AL_GAIN, g);
-    return !ALERRF("gain: %f", g);
+    if(ALERRF("gain: %f", g)) return false;
+    lastGain = g;
+    hasGain = true;
+    return true;
 }
 
 bool source::pitch(float p)
@@ -151,11 +157,15 @@ bool source::position(const vec &pos)
 
 bool source::position(float x, float y, float z)
 {
+    const vec pos(x, y, z);
+    if(hasPosition && lastPosition == pos) return true;
     alclearerr();
     alSource3f(id, AL_POSITION, x, y, z);
     if(x < 0 || y < 0 || z < -128 || x > ssize || y > ssize || z > 128) clientlogf("warning: sound position out of range (%f,%f,%f)", x, y, z);
-    return !ALERRF("id %u, %d, x: %f, y: %f, z: %f", id, alIsSource(id) == AL_TRUE ? 1 : 0,  x, y, z);
-//    return !ALERRF("x: %f, y: %f, z: %f", x, y, z);   // when sound bug has been absent for a while, switch to this version
+    if(ALERRF("id %u, %d, x: %f, y: %f, z: %f", id, alIsSource(id) == AL_TRUE ? 1 : 0, x, y, z)) return false;
+    lastPosition = pos;
+    hasPosition = true;
+    return true;
 }
 
 bool source::velocity(float x, float y, float z)

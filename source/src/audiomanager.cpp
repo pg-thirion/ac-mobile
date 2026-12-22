@@ -310,20 +310,14 @@ VARP(localfootsteps, 0, 1, 1);
 
 void audiomanager::updateplayerfootsteps(playerent *p)
 {
-    if(!p || ispaused) return;
-
+    if(!p) return;
     const int footstepradius = 20;
-
-    // find existing footstep sounds
-    physentreference ref(p);
-    // The four footstep IDs are contiguous. Keep the first live match per ID.
+    // Earlier players can take a source, so check liveness at point of use.
     location *locs[4] = {};
-    loopv(locations)
+    loopv(activeSteps)
     {
-        location *l = locations[i];
-        if(!l || l->stale || l->ref->type != worldobjreference::WR_PHYSENT || *l->ref != ref) continue;
-        for(int j=0; j<4; ++j) if(!locs[j] && gamesounds.inrange(S_FOOTSTEPS+j) && l->cfg == &gamesounds[S_FOOTSTEPS+j])
-            locs[j] = l;
+        const Footstep &step = activeSteps[i];
+        if(step.actor == p && !locs[step.slot] && !step.loc->stale) locs[step.slot] = step.loc;
     }
 
     if(intermission)
@@ -378,7 +372,7 @@ void audiomanager::updateplayerfootsteps(playerent *p)
         {
             // play
             float rndoffset = float(rnd(500))/500.0f;
-            _playsound(stepsound, ref, local ? SP_HIGH : SP_LOW, rndoffset);
+            _playsound(stepsound, physentreference(p), local ? SP_HIGH : SP_LOW, rndoffset);
         }
     }
 }
@@ -589,13 +583,22 @@ void audiomanager::updateaudio()
     bool alive = player1->state==CS_ALIVE;
     bool firstperson = camera1==player1 || (player1->isspectating() && player1->spectatemode==SM_DEATHCAM);
 
-    // footsteps
-    updateplayerfootsteps(player1);
-    loopv(players)
+    // Filter the sound list once for all players. Footstep IDs are contiguous.
+    if(!ispaused)
     {
-        playerent *p = players[i];
-        if(!p) continue;
-        updateplayerfootsteps(p);
+        loopv(locations)
+        {
+            location *l = locations[i];
+            if(!l || l->stale || l->ref->type != worldobjreference::WR_PHYSENT) continue;
+            loopj(4) if(gamesounds.inrange(S_FOOTSTEPS+j) && l->cfg == &gamesounds[S_FOOTSTEPS+j])
+            {
+                activeSteps.add(Footstep{static_cast<physentreference *>(l->ref)->phys, l, j});
+                break;
+            }
+        }
+        updateplayerfootsteps(player1);
+        loopv(players) updateplayerfootsteps(players[i]);
+        activeSteps.setsize(0);
     }
 
     // water
@@ -632,8 +635,8 @@ void audiomanager::updateaudio()
         loopv(ents)
         {
             entity &e = ents[i];
-            vec o(e.x, e.y, e.z);
             if(e.type!=SOUND) continue;
+            vec o(e.x, e.y, e.z);
 
             int sound = e.attr1;
             int radius = e.attr2;
@@ -841,7 +844,19 @@ COMMANDF(registersound, "siii", (char *name, int *vol, int *loop, int *audiblera
 });
 
 #ifdef __ANDROID__
-int r4FireSound = -1;
+// Extra local sounds are registered after the fixed protocol sound slots.
+static struct { const char *model; int sample; } mobileSounds[] = {
+    {"r4", -1}, {"deagle", -1}, {"m1911", -1}, {"ppk", -1},
+    {"tanto", -1}, {"bowie", -1}, {"kukri", -1}
+};
+
+int mobileWeaponSound(const char *model, int fallback)
+{
+    for(const auto &s : mobileSounds)
+        if(!strcmp(model, s.model) && gamesounds.inrange(s.sample) && gamesounds[s.sample].buf->id)
+            return s.sample;
+    return fallback;
+}
 #endif
 
 void registerdefaultsounds()
@@ -852,7 +867,11 @@ void registerdefaultsounds()
         audiomgr.addsound(soundcfg[i].name, soundcfg[i].vol, -1, soundcfg[i].loop != 0, gamesounds, true, soundcfg[i].audibleradius);
     }
     #ifdef __ANDROID__
-    r4FireSound = audiomgr.addsound("weapon/r4", 0, -1, false, gamesounds, true, 0);
+    for(auto &s : mobileSounds)
+    {
+        defformatstring(path)("weapon/%s", s.model);
+        s.sample = audiomgr.addsound(path, 0, -1, false, gamesounds, true, 0);
+    }
     #endif
 }
 

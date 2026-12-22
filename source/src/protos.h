@@ -672,6 +672,7 @@ extern void render_world(float vx, float vy, float vh, float changelod, int yaw,
 extern int lod_factor();
 
 // worldocull
+extern void invalidateraytable();
 extern void disableraytable();
 extern void computeraytable(float vx, float vy, float fov);
 extern int isoccluded(float vx, float vy, float cx, float cy, float csize);
@@ -894,7 +895,7 @@ extern bool collide(physent *d, bool spawn = false, float drop = 0, float rise =
 extern void attack(bool on);
 
 // rendermodel
-extern void rendermodel(const char *mdl, int anim, int tex, float rad, const vec &o, float roll, float yaw, float pitch, float speed = 0, int basetime = 0, playerent *d = NULL, modelattach *a = NULL, float scale = 1.0f);
+extern void rendermodel(const char *mdl, int anim, int tex, float rad, const vec &o, float roll, float yaw, float pitch, float speed = 0, int basetime = 0, playerent *d = NULL, modelattach *a = NULL, float scale = 1.0f, int mapmodelindex = -1);
 extern void startmodelbatches();
 extern void endmodelbatches(bool flush = true);
 extern void clearmodelbatches();
@@ -906,7 +907,7 @@ extern void resetmdlnotfound();
 extern void preload_playermodels();
 extern void preload_entmodels();
 #ifdef __ANDROID__
-extern int r4FireSound;
+int mobileWeaponSound(const char *model, int fallback);
 extern bool mobileR4;
 void selectMobilePrimary();
 bool usingR4();

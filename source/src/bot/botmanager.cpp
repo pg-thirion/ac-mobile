@@ -70,6 +70,7 @@ void CBotManager::Think()
        m_fReAddBotDelay = -1.0f;
     }
     // Let all bots 'think'
+    BotTraceBatch traces;
     loopv(bots)
     {
        if (!bots[i]) continue;

@@ -975,13 +975,25 @@ static bool r4Weapon(const weapon *w)
     #endif
 }
 
+#ifdef __ANDROID__
+// The hand and blade poses are animated together in each first-person MD3.
+static const char *const knives[] = {"knife", "tanto", "bowie", "kukri"};
+VARP(nextknife, 0, 0, constarraysize(knives)-1);
+#endif
+
 void weapon::attacksound()
 {
-    if(stats().sound == S_NULL) return;
-    bool local = (owner == player1);
-    int sample = stats().sound;
+    const guninfo &g = stats();
+    int sample = g.sound;
+    if(sample == S_NULL) return;
+    bool local = owner == player1;
     #ifdef __ANDROID__
-    if(r4Weapon(this) && r4FireSound>=0) sample = r4FireSound;
+    if(r4Weapon(this)) sample = mobileWeaponSound("r4", sample);
+    else if(local && (type==GUN_KNIFE || type==GUN_PISTOL))
+    {
+        if(audiomgr.soundmuted(sample)) return;
+        sample = mobileWeaponSound(type==GUN_KNIFE ? knives[nextknife] : g.modelname, sample);
+    }
     #endif
     audiomgr.playsound(sample, owner, local ? SP_HIGH : SP_NORMAL);
 }
@@ -1073,9 +1085,6 @@ void weapon::attackphysics(vec &from, vec &to) // physical fx to the owner
 #endif
 }
 
-#ifdef __ANDROID__
-VARP(nextknife, 0, 0, 3);
-#endif
 VARP(righthanded, 0, 1, 1); // flowtron 20090727
 
 void weapon::renderhudmodel(int lastaction, int index)
@@ -1089,7 +1098,6 @@ void weapon::renderhudmodel(int lastaction, int index)
     if(!intermission || !ispaused) wm.calcmove(unitv, lastaction, p);
     const char *modelname = r4Weapon(this) ? "r4" : stats().modelname;
     #ifdef __ANDROID__
-    static const char *knives[] = {"knife", "tanto", "bowie", "kukri"};
     if(type==GUN_KNIFE && p==player1) modelname = knives[nextknife];
     #endif
     defformatstring(path)("weapons/%s", modelname);

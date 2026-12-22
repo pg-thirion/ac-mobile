@@ -15,13 +15,34 @@ void toggleocull() { ocull = !ocull; }
 
 COMMAND(toggleocull, "");
 
-// constructs occlusion map: cast rays in all directions on the 2d plane and record distance.
-// done exactly once per frame.
+// Only horizontal position, view angles and the solid cells affect the 2D rays.
+static bool raysValid = false;
+
+void invalidateraytable()
+{
+    raysValid = false;
+}
 
 void disableraytable()
 {
+    invalidateraytable();
     odist = 1e16f;
     loopi(NUMRAYS) rdist[i] = 1e16f;
+}
+
+// Find the first ray above an open lower bound or at a closed upper bound.
+// Compare the actual angles to preserve edge rounding at the 0/360 degree seam.
+static int raybound(float angle, bool upper)
+{
+    int lo = 0, hi = NUMRAYS4;
+    while(lo < hi)
+    {
+        int mid = (lo+hi)/2;
+        float a = mid*PI2/NUMRAYS4;
+        if(upper ? a < angle : a <= angle) lo = mid+1;
+        else hi = mid;
+    }
+    return lo;
 }
 
 void computeraytable(float vx, float vy, float fov)
@@ -30,21 +51,47 @@ void computeraytable(float vx, float vy, float fov)
     if(!ocull) { disableraytable(); return; }
     odist = fog * 1.5f;
 
+    static float lastX, lastY, lastYaw, lastPitch, lastFov;
+    const bool cacheable = !editmode && !m_coop;
+    if(cacheable && raysValid && vx == lastX && vy == lastY && camera1->yaw == lastYaw &&
+       camera1->pitch == lastPitch && fov == lastFov) return;
+    raysValid = cacheable;
+    lastX = vx;
+    lastY = vy;
+    lastYaw = camera1->yaw;
+    lastPitch = camera1->pitch;
+    lastFov = fov;
+
+    if(OUTBORD(vx, vy) || SOLID(S(int(vx), int(vy))))
+    {
+        loopi(NUMRAYS) rdist[i] = 2;
+        return;
+    }
+
+    // Mark the visible arc once instead of testing three angle ranges per ray.
+    uchar visible[NUMRAYS4];
     float apitch = (float)fabs(camera1->pitch);
-    float af = fov/2+max(apitch/1.5f,4.2f);
-    float byaw = (camera1->yaw-90+af)/360*PI2;
-    float syaw = (camera1->yaw-90-af)/360*PI2;
-    const bool vinside = !OUTBORD(vx, vy) && !SOLID(S(int(vx), int(vy)));
+    if(apitch > 45) memset(visible, 1, sizeof(visible));
+    else
+    {
+        memset(visible, 0, sizeof(visible));
+        float af = fov/2+max(apitch/1.5f,4.2f);
+        float byaw = (camera1->yaw-90+af)/360*PI2;
+        float syaw = (camera1->yaw-90-af)/360*PI2;
+        for(int wrap = -1; wrap <= 1; ++wrap)
+        {
+            float start = syaw+wrap*PI2, end = byaw+wrap*PI2;
+            if(end <= 0 || start >= PI2) continue;
+            int first = raybound(start, false), last = raybound(end, true);
+            if(last > first) memset(visible+first, 1, last-first);
+        }
+    }
 
     loopj(NUMRAYS4)
     {
         int i = ((j << 2) & (NUMRAYS4 - 1)) | (j >> NUMRAYBITS), k = i / 4;  // interleaved ray calculation
         bool firstquarter = j < NUMRAYS;
-        float angle = i*PI2/NUMRAYS4;
-        if((apitch>45 // must be bigger if fov>120
-        || (angle<byaw && angle>syaw)
-        || (angle<byaw-PI2 && angle>syaw-PI2)
-        || (angle<byaw+PI2 && angle>syaw+PI2)) && vinside)        // try to avoid tracing ray if outside of frustrum
+        if(visible[i])
         {
             float ray = i*8/(float)NUMRAYS4;
             float dx, dy;
